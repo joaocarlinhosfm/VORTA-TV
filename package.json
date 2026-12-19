@@ -1,6 +1,6 @@
 {
   "name": "vorta-tv",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "VORTA TV — Aplicacao hibrida de IPTV, Futebol em Direto e Cinema/Series para Android Mobile e Android TV (Capacitor 6 + Media3 ExoPlayer + FFmpeg)",
   "private": true,
   "type": "module",

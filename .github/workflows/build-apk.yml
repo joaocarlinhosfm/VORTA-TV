@@ -18,16 +18,17 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      APP_VERSION: "1.0.2"
+      APP_VERSION: "1.0.3"
       APP_SLUG: "vorta-tv"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '20'
+          package-manager-cache: false
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -46,13 +47,29 @@ jobs:
           curl -fsSL "https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-600-normal.woff2" -o www/fonts/inter-600.woff2 || true
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Setup Android SDK (modern cmdline-tools packages)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          fi
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+          if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
+            echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+            (yes || true) | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --licenses > /dev/null || true
+            "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          else
+            echo "Erro: sdkmanager nao encontrado em ${SDK_ROOT}" >&2
+            exit 1
+          fi
 
       - name: Prepare Capacitor Android project & apply native patches
         run: |
@@ -121,7 +138,7 @@ jobs:
           echo "apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: vorta-tv-apk-v${{ steps.package.outputs.version }}
           path: release-assets/*

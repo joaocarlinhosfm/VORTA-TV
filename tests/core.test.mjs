@@ -310,9 +310,17 @@ test('Ativos visuais de marca, icones Android Mobile/TV, banner Leanback e splas
   assert.equal(manifest.name, APP_NAME);
 });
 
-test('Workflow CI sem lockfile obrigatorio e patch-android protegido contra FileProvider duplicado', () => {
+test('Workflow CI moderno (Node 24 actions, SDK 34 sem tools legado, sem lockfile obrigatorio) e patch-android seguro', () => {
   const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/build-apk.yml'), 'utf8');
   assert.doesNotMatch(wf, /cache:\s*['"]npm['"]/);
+  assert.doesNotMatch(wf, /setup-android@v3/);
+  assert.match(wf, /package-manager-cache:\s*false/);
+  assert.match(wf, /actions\/checkout@v6/);
+  assert.match(wf, /actions\/setup-node@v6/);
+  assert.match(wf, /actions\/setup-java@v5/);
+  assert.match(wf, /actions\/upload-artifact@v6/);
+  assert.match(wf, /platforms;android-34/);
+  assert.match(wf, /build-tools;34\.0\.0/);
   const pa = fs.readFileSync(path.join(ROOT, 'scripts/patch-android.js'), 'utf8');
   assert.match(pa, /variables\.gradle/);
   assert.match(pa, /!xml\.includes\('androidx\.core\.content\.FileProvider'\)/);
