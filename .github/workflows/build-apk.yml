@@ -18,7 +18,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      APP_VERSION: "1.0.1"
+      APP_VERSION: "1.0.2"
       APP_SLUG: "vorta-tv"
     steps:
       - name: Checkout
@@ -28,7 +28,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -90,6 +89,8 @@ jobs:
 
       - name: Package APK & generate version.json with SHA-256
         id: package
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           mkdir -p release-assets
           PKG_VER=$(node -p "require('./package.json').version")
@@ -102,17 +103,20 @@ jobs:
           cp "$SRC_APK" "$OUT_APK"
           SHA256=$(sha256sum "$OUT_APK" | awk '{print $1}')
           SIZE=$(stat -c%s "$OUT_APK")
-          cat > release-assets/version.json <<EOF
-          {
-            "version": "${PKG_VER}",
-            "apkName": "vorta-tv-v${PKG_VER}.apk",
-            "apkUrl": "https://github.com/joaocarlinhosfm/VORTA-TV/releases/download/latest/vorta-tv-v${PKG_VER}.apk",
-            "sha256": "${SHA256}",
-            "sizeBytes": ${SIZE},
-            "publishedAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
-            "notes": "${{ github.event.head_commit.message }}"
-          }
-          EOF
+          PKG_VER="$PKG_VER" SHA256="$SHA256" SIZE="$SIZE" node -e '
+            const fs = require("fs");
+            const ver = process.env.PKG_VER;
+            const manifest = {
+              version: ver,
+              apkName: `vorta-tv-v${ver}.apk`,
+              apkUrl: `https://github.com/joaocarlinhosfm/VORTA-TV/releases/download/latest/vorta-tv-v${ver}.apk`,
+              sha256: process.env.SHA256,
+              sizeBytes: Number(process.env.SIZE),
+              publishedAt: new Date().toISOString(),
+              notes: (process.env.COMMIT_MSG || "").trim()
+            };
+            fs.writeFileSync("release-assets/version.json", JSON.stringify(manifest, null, 2) + "\n");
+          '
           echo "version=${PKG_VER}" >> "$GITHUB_OUTPUT"
           echo "apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
 
@@ -133,4 +137,6 @@ jobs:
           gh release delete latest --yes || true
           git tag -f latest
           git push origin -f refs/tags/latest
-          gh release create latest release-assets/vorta-tv-v${{ steps.package.outputs.version }}.apk release-assets/version.json             --title "VORTA TV v${{ steps.package.outputs.version }}"             --notes "Atualizacao OTA automatica VORTA TV v${{ steps.package.outputs.version }}."
+          gh release create latest "release-assets/vorta-tv-v${{ steps.package.outputs.version }}.apk" release-assets/version.json \
+            --title "VORTA TV v${{ steps.package.outputs.version }}" \
+            --notes "Atualizacao OTA automatica VORTA TV v${{ steps.package.outputs.version }}."

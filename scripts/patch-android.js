@@ -27,14 +27,21 @@ function copyRecursive(src, dest) {
   }
 }
 
+function patchVariablesGradle() {
+  const file = path.join(ANDROID_DIR, 'variables.gradle');
+  if (!fs.existsSync(file)) return;
+  let content = fs.readFileSync(file, 'utf8');
+  content = content.replace(/minSdkVersion\s*=\s*\d+/g, 'minSdkVersion = 24');
+  fs.writeFileSync(file, content, 'utf8');
+}
+
 function patchRootBuildGradle() {
   const file = path.join(ANDROID_DIR, 'build.gradle');
   if (!fs.existsSync(file)) return;
   let content = fs.readFileSync(file, 'utf8');
   const mirror = 'maven { url "https://maven-central.storage-download.googleapis.com/maven2" }';
   if (!content.includes('maven-central.storage-download.googleapis.com')) {
-    content = content.replace(/mavenCentral\(\)/g, `${mirror}
-        mavenCentral()`);
+    content = content.replace(/mavenCentral\(\)/g, `${mirror}\n        mavenCentral()`);
     fs.writeFileSync(file, content, 'utf8');
   }
 }
@@ -75,7 +82,9 @@ function patchAppBuildGradle(pkgVersion) {
 
   if (!content.includes('signingConfig signingConfigs.release')) {
     content = content.replace(/buildTypes\s*\{[\s\S]*?release\s*\{/, (m) => `${m}
-            signingConfig signingConfigs.release`);
+            if (file("vorta-release.keystore").exists()) {
+                signingConfig signingConfigs.release
+            }`);
   }
 
   const vortaDeps = `
@@ -92,8 +101,7 @@ function patchAppBuildGradle(pkgVersion) {
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
 `;
   if (!content.includes('media3-ffmpeg-decoder')) {
-    content = content.replace(/dependencies\s*\{/, `dependencies {
-${vortaDeps}`);
+    content = content.replace(/dependencies\s*\{/, `dependencies {\n${vortaDeps}`);
   }
   fs.writeFileSync(file, content, 'utf8');
 }
@@ -107,6 +115,12 @@ function patchAndroidManifest() {
     xml = xml.replace(/android:allowBackup="true"/g, 'android:allowBackup="false"');
     if (!xml.includes('android:allowBackup=')) xml = xml.replace('<application', '<application android:allowBackup="false"');
   }
+  if (!xml.includes('android:fullBackupContent="false"')) {
+    xml = xml.replace('<application', '<application android:fullBackupContent="false"');
+  }
+  if (!xml.includes('android:usesCleartextTraffic=')) {
+    xml = xml.replace('<application', '<application android:usesCleartextTraffic="true"');
+  }
   if (!xml.includes('android:banner=')) {
     xml = xml.replace('<application', '<application android:banner="@drawable/tv_banner"');
   }
@@ -115,9 +129,6 @@ function patchAndroidManifest() {
   }
   if (!xml.includes('android:roundIcon="@mipmap/ic_launcher_round"')) {
     xml = xml.replace(/android:roundIcon="[^"]*"/g, 'android:roundIcon="@mipmap/ic_launcher_round"');
-  }
-  if (!xml.includes('android:fullBackupContent="false"')) {
-    xml = xml.replace('<application', '<application android:fullBackupContent="false" android:usesCleartextTraffic="true"');
   }
 
   const extraPerms = `
@@ -129,8 +140,7 @@ function patchAndroidManifest() {
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 `;
   if (!xml.includes('android.permission.REQUEST_INSTALL_PACKAGES')) {
-    xml = xml.replace('<application', `${extraPerms}
-    <application`);
+    xml = xml.replace('<application', `${extraPerms}\n    <application`);
   }
   if (!xml.includes('LEANBACK_LAUNCHER')) {
     xml = xml.replace(
@@ -139,7 +149,7 @@ function patchAndroidManifest() {
     );
   }
 
-  const playerDecl = `
+  const playerActivity = `
         <activity
             android:name="com.vortatv.app.ExoPlayerActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
@@ -148,7 +158,12 @@ function patchAndroidManifest() {
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
+`;
+  if (!xml.includes('com.vortatv.app.ExoPlayerActivity')) {
+    xml = xml.replace('</application>', `${playerActivity}\n    </application>`);
+  }
 
+  const fileProvider = `
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="\${applicationId}.fileprovider"
@@ -159,11 +174,20 @@ function patchAndroidManifest() {
                 android:resource="@xml/file_paths" />
         </provider>
 `;
-  if (!xml.includes('com.vortatv.app.ExoPlayerActivity')) {
-    xml = xml.replace('</application>', `${playerDecl}
-    </application>`);
+  if (!xml.includes('androidx.core.content.FileProvider')) {
+    xml = xml.replace('</application>', `${fileProvider}\n    </application>`);
   }
   fs.writeFileSync(file, xml, 'utf8');
+}
+
+function cleanDefaultCapacitorIcons() {
+  const stalePaths = [
+    path.join(MAIN_DIR, 'res/drawable-v24/ic_launcher_foreground.xml'),
+    path.join(MAIN_DIR, 'res/values/ic_launcher_background.xml')
+  ];
+  for (const p of stalePaths) {
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+  }
 }
 
 function patchBundledWebCsp() {
@@ -178,9 +202,11 @@ export function runPatch() {
     return;
   }
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  patchVariablesGradle();
   patchRootBuildGradle();
   patchAppBuildGradle(pkg.version || '1.0.0');
   patchAndroidManifest();
+  cleanDefaultCapacitorIcons();
   copyRecursive(path.join(TEMPLATES_DIR, 'java'), path.join(MAIN_DIR, 'java'));
   copyRecursive(path.join(TEMPLATES_DIR, 'res'), path.join(MAIN_DIR, 'res'));
   patchBundledWebCsp();

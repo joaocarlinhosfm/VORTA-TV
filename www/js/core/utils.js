@@ -1,7 +1,7 @@
 export const APP_NAME = 'VORTA TV';
 export const APP_ID = 'com.vortatv.app';
 export const APP_SLUG = 'vorta-tv';
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 
 export function escapeHtml(value) {
   return String(value ?? '')

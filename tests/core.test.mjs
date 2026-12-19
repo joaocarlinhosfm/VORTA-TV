@@ -309,3 +309,11 @@ test('Ativos visuais de marca, icones Android Mobile/TV, banner Leanback e splas
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/manifest.webmanifest'), 'utf8'));
   assert.equal(manifest.name, APP_NAME);
 });
+
+test('Workflow CI sem lockfile obrigatorio e patch-android protegido contra FileProvider duplicado', () => {
+  const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/build-apk.yml'), 'utf8');
+  assert.doesNotMatch(wf, /cache:\s*['"]npm['"]/);
+  const pa = fs.readFileSync(path.join(ROOT, 'scripts/patch-android.js'), 'utf8');
+  assert.match(pa, /variables\.gradle/);
+  assert.match(pa, /!xml\.includes\('androidx\.core\.content\.FileProvider'\)/);
+});
