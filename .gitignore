@@ -1,0 +1,10 @@
+node_modules/
+android/
+dist/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.zip
+.DS_Store
+Thumbs.db

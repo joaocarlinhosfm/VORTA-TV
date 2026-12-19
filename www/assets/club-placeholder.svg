@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Clube">
+  <path d="M32 6 L54 14 V32 C54 45 44 54 32 58 C20 54 10 45 10 32 V14 Z" fill="#181D24" stroke="#2E3744" stroke-width="2.5"/>
+  <polygon points="21,21 29,21 35,45 29,45" fill="#F5F7FA"/>
+  <polygon points="39,21 47,21 37,45 32,45" fill="#C8FF32"/>
+</svg>

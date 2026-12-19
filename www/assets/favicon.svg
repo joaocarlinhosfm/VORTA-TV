@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="VORTA TV">
+  <rect width="128" height="128" rx="28" fill="#07090C"/>
+  <path d="M-12 108 Q64 76 140 108" fill="none" stroke="#2E3744" stroke-width="2" opacity="0.65"/>
+  <path d="M0 116 Q64 88 128 116" fill="none" stroke="#C8FF32" stroke-width="1.8" opacity="0.38"/>
+  <polygon points="24,30 45,30 67,98 52,98" fill="#F5F7FA"/>
+  <polygon points="80,30 103,30 73,98 60,98 80,54 70,54" fill="#C8FF32"/>
+  <circle cx="96" cy="87" r="8.5" fill="#FF3B30"/>
+</svg>

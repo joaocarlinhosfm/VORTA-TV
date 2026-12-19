@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="vorta_bg">#07090C</color>
+    <color name="vorta_surface">#101318</color>
+    <color name="vorta_surface_2">#181D24</color>
+    <color name="vorta_accent">#C8FF32</color>
+    <color name="vorta_accent_ink">#090D04</color>
+    <color name="vorta_live">#FF3B30</color>
+    <color name="vorta_text">#F5F7FA</color>
+    <color name="vorta_text_2">#9AA3B0</color>
+    <color name="vorta_line">#1F252E</color>
+</resources>

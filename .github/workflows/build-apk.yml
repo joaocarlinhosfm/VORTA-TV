@@ -1,0 +1,136 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      publish_ota:
+        description: 'Publicar na release OTA latest'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      APP_VERSION: "1.0.1"
+      APP_SLUG: "vorta-tv"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run automated test suite (mandatory gate)
+        run: npm test
+
+      - name: Fetch official Space Grotesk & Inter WOFF2 if available
+        continue-on-error: true
+        run: |
+          mkdir -p www/fonts
+          curl -fsSL "https://cdn.jsdelivr.net/fontsource/fonts/space-grotesk@latest/latin-600-normal.woff2" -o www/fonts/space-grotesk-600.woff2 || true
+          curl -fsSL "https://cdn.jsdelivr.net/fontsource/fonts/space-grotesk@latest/latin-700-normal.woff2" -o www/fonts/space-grotesk-700.woff2 || true
+          curl -fsSL "https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-400-normal.woff2" -o www/fonts/inter-400.woff2 || true
+          curl -fsSL "https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-500-normal.woff2" -o www/fonts/inter-500.woff2 || true
+          curl -fsSL "https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-600-normal.woff2" -o www/fonts/inter-600.woff2 || true
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare Capacitor Android project & apply native patches
+        run: |
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+          node scripts/patch-android.js
+
+      - name: Decode signing keystore (optional release signing)
+        id: keystore
+        env:
+          VORTA_KEYSTORE_BASE64: ${{ secrets.VORTA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$VORTA_KEYSTORE_BASE64" ]; then
+            echo "$VORTA_KEYSTORE_BASE64" | base64 -d > android/app/vorta-release.keystore
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android APK
+        working-directory: android
+        env:
+          VORTA_KEYSTORE_PASSWORD: ${{ secrets.VORTA_KEYSTORE_PASSWORD }}
+          VORTA_KEY_ALIAS: ${{ secrets.VORTA_KEY_ALIAS }}
+          VORTA_KEY_PASSWORD: ${{ secrets.VORTA_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            ./gradlew assembleDebug --no-daemon
+          fi
+
+      - name: Package APK & generate version.json with SHA-256
+        id: package
+        run: |
+          mkdir -p release-assets
+          PKG_VER=$(node -p "require('./package.json').version")
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+            SRC_APK="android/app/build/outputs/apk/release/app-release.apk"
+          else
+            SRC_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          OUT_APK="release-assets/vorta-tv-v${PKG_VER}.apk"
+          cp "$SRC_APK" "$OUT_APK"
+          SHA256=$(sha256sum "$OUT_APK" | awk '{print $1}')
+          SIZE=$(stat -c%s "$OUT_APK")
+          cat > release-assets/version.json <<EOF
+          {
+            "version": "${PKG_VER}",
+            "apkName": "vorta-tv-v${PKG_VER}.apk",
+            "apkUrl": "https://github.com/joaocarlinhosfm/VORTA-TV/releases/download/latest/vorta-tv-v${PKG_VER}.apk",
+            "sha256": "${SHA256}",
+            "sizeBytes": ${SIZE},
+            "publishedAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+            "notes": "${{ github.event.head_commit.message }}"
+          }
+          EOF
+          echo "version=${PKG_VER}" >> "$GITHUB_OUTPUT"
+          echo "apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vorta-tv-apk-v${{ steps.package.outputs.version }}
+          path: release-assets/*
+
+      - name: Publish OTA Release (latest) on [ota] commit, tag v* or manual trigger
+        if: |
+          contains(github.event.head_commit.message, '[ota]') ||
+          startsWith(github.ref, 'refs/tags/v') ||
+          github.event.inputs.publish_ota == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes || true
+          git tag -f latest
+          git push origin -f refs/tags/latest
+          gh release create latest release-assets/vorta-tv-v${{ steps.package.outputs.version }}.apk release-assets/version.json             --title "VORTA TV v${{ steps.package.outputs.version }}"             --notes "Atualizacao OTA automatica VORTA TV v${{ steps.package.outputs.version }}."
